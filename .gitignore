@@ -81,3 +81,9 @@ $RECYCLE.BIN/
 *.sublime-*
 .cursor/
 .claude/
+
+# Written by the example
+examples/*/gen/
+examples/*/package-lock.json
+examples/*/proto/buf/
+examples/*/proto/checknet/

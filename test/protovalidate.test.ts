@@ -25,3 +25,13 @@ test("refuses options that would write a broken file", () => {
     expect(() => protovalidateRule(model, bad), JSON.stringify(bad)).toThrow();
   }
 });
+
+test("conformance/spam.json has the scores that Python wrote (npm run build:rules)", () => {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
+  const [cases, fixture] = [read("conformance/spam.json") as { text: string; message: string }[], read("test/fixtures/parity.json")];
+  expect(cases).toHaveLength(fixture.texts.length + 4);
+  for (const [i, text] of fixture.texts.entries()) {
+    const long = Array.from(text as string).length > 5_000;
+    expect(cases[i]).toEqual({ text, message: long ? "cannot be longer than 5000 characters" : fixture.fullScores["spam-en"][i] >= model.threshold ? "looks like spam" : "" });
+  }
+});

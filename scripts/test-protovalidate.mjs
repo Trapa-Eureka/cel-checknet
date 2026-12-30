@@ -1,17 +1,17 @@
-// Check the ready-made spam rule with Protovalidate for TypeScript, Python and Go.
-// Usage: node scripts/test-protovalidate.mjs [typescript] [python] [go]
+// Check the ready-made spam rule with Protovalidate for TypeScript, Python, Go and Java.
+// Usage: node scripts/test-protovalidate.mjs [typescript] [python] [go] [java]
 // With no arguments, a language whose tools are missing is skipped and named at the end.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_MAX_CHARS, loadModel } from "../dist/index.js";
+import { DEFAULT_MAX_CHARS } from "../dist/index.js";
 
 const PROTOVALIDATE = "v1.3.0";
 const PYTHON_PACKAGES = ["protovalidate==2.2.0", "protoc-gen-py==0.7.0"];
 const root = fileURLToPath(new URL("../", import.meta.url));
 const work = join(root, ".cache/protovalidate");
-const languages = ["typescript", "python", "go"];
+const languages = ["typescript", "python", "go", "java"];
 const asked = process.argv.slice(2);
 if (asked.some((l) => !languages.includes(l))) throw new Error(`Languages: ${languages.join(", ")}`);
 
@@ -26,7 +26,7 @@ const run = (cmd, args, cwd = work) => {
 const has = (cmd, args) => { try { run(cmd, args, root); return true; } catch { return false; } };
 
 // 1. A clean copy, with the official validate.proto and the rule from rules/.
-for (const d of ["proto", "gen", "go"]) rmSync(join(work, d), { recursive: true, force: true });
+for (const d of ["proto", "gen", "go", "java"]) rmSync(join(work, d), { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 cpSync(join(root, "test/protovalidate"), work, { recursive: true });
 cpSync(join(root, "rules"), join(work, "proto"), { recursive: true });
@@ -36,13 +36,9 @@ if (!existsSync(official)) {
 }
 cpSync(official, join(work, "proto/buf/validate/validate.proto"));
 
-// 2. The texts, and what Python's reference scorer says about them.
-const model = loadModel(new URL("../models/spam-en.json", import.meta.url));
-const fixture = JSON.parse(readFileSync(join(root, "test/fixtures/parity.json"), "utf8"));
-const edge = { "exactly at the limit": "a".repeat(DEFAULT_MAX_CHARS), "one over the limit": "a".repeat(DEFAULT_MAX_CHARS + 1), "emoji at the limit": "👍".repeat(DEFAULT_MAX_CHARS), "emoji over the limit": "👍".repeat(DEFAULT_MAX_CHARS + 1) };
-const answer = (text, score) => (Array.from(text).length > DEFAULT_MAX_CHARS ? `cannot be longer than ${DEFAULT_MAX_CHARS} characters` : score >= model.threshold ? "looks like spam" : "");
-const texts = [...fixture.texts, ...Object.values(edge)];
-const expected = [...fixture.texts.map((t, i) => answer(t, fixture.fullScores["spam-en"][i])), ...Object.values(edge).map((t) => answer(t, -Infinity))];
+// 2. The texts and the right answers, the same file that we give to people who test another language.
+const cases = JSON.parse(readFileSync(join(root, "conformance/spam.json"), "utf8"));
+const texts = cases.map((c) => c.text), expected = cases.map((c) => c.message);
 const sizes = [100, 1_000, DEFAULT_MAX_CHARS, 1_000_000];
 const timed = sizes.map((n) => "Are we still on for lunch tomorrow? ".repeat(Math.ceil(n / 36)).slice(0, n));
 writeFileSync(join(work, "input.json"), JSON.stringify({ texts, timed }));
@@ -70,6 +66,15 @@ const steps = {
     run("go", ["mod", "tidy"], go);
     run("go", ["run", "."], go);
   },
+  java() {
+    const java = join(work, "java");
+    const lines = (list) => list.map((t) => Buffer.from(t).toString("base64")).join("\n");
+    writeFileSync(join(java, "texts.b64"), lines(texts));
+    writeFileSync(join(java, "timed.b64"), lines(timed));
+    run("buf", ["build", "proto", "--as-file-descriptor-set", "-o", "java/descriptors.binpb"]);
+    run("mvn", ["-q", "-B", "compile", "exec:java"], java);
+    cpSync(join(java, "out-java.json"), join(work, "out-java.json"));
+  },
 };
 function generate(plugin, paths) {
   const template = join(work, "buf.gen.json");
@@ -78,7 +83,8 @@ function generate(plugin, paths) {
 }
 
 // 3. Run each language and compare.
-const missing = asked.length ? [] : languages.filter((l) => (l === "go" && !has("go", ["version"])) || (l === "python" && !has("python3", ["-c", "import sys, venv; sys.exit(sys.version_info < (3, 11))"])));
+const tools = { go: ["go", ["version"]], python: ["python3", ["-c", "import sys, venv; sys.exit(sys.version_info < (3, 11))"]], java: ["mvn", ["-v"]] };
+const missing = asked.length ? [] : languages.filter((l) => tools[l] && !has(...tools[l]));
 const rows = [];
 for (const language of asked.length ? asked : languages.filter((l) => !missing.includes(l))) {
   rmSync(join(work, `out-${language}.json`), { force: true });
@@ -91,4 +97,4 @@ for (const language of asked.length ? asked : languages.filter((l) => !missing.i
 }
 console.log(`Expected: ${expected.filter((e) => e === "looks like spam").length} spam, ${expected.filter((e) => e.startsWith("cannot")).length} too long, ${expected.filter((e) => e === "").length} fine`);
 console.table(rows);
-if (missing.length) console.log(`SKIPPED: ${missing.join(", ")}. Go or Python 3.11+ was not found`);
+if (missing.length) console.log(`SKIPPED: ${missing.join(", ")}. Go, Python 3.11+ or Maven was not found`);

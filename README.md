@@ -7,8 +7,10 @@ cel-checknet turns a tiny trained model into one expression in
 [Protovalidate](https://protovalidate.com) already run. The system you have does
 the scoring. There is no AI server, no webhook and no API call.
 
-> **Work in progress.** The Protovalidate spam rule and the Kubernetes policy are ready to
-> try. The command line tool and the npm package do not exist yet. See [Status](#status).
+![Kubernetes warns about two secrets in a ConfigMap](docs/demo.gif)
+
+> **Not released yet.** Everything here works from this folder. The npm package does not
+> exist yet. See [Status](#status).
 
 | Where | What it checks | State |
 | --- | --- | --- |
@@ -19,7 +21,37 @@ It is the sister project of [pg-checknet](https://github.com/Trapa-Eureka/pg-che
 which puts the same kind of network inside a database `CHECK` constraint. Both read
 the same model files.
 
+## Get it
+
+You need Git and Node.js 22 or later.
+
+```sh
+git clone https://github.com/Trapa-Eureka/cel-checknet.git
+cd cel-checknet
+npm install
+npm run build
+```
+
+Try both models right away. This needs no server and no cluster:
+
+```sh
+npx cel-checknet test secret "DB_PASSWORD=admin"
+npx cel-checknet test spam "FREE prize! Call 0900123456 now"
+```
+
+`npx cel-checknet` works inside this folder. `--help` shows all commands.
+
 ## Block spam with Protovalidate
+
+To see it work first, run the small TypeScript example. It needs `curl`:
+
+```sh
+cd examples/protovalidate
+npm install
+npm start
+```
+
+It publishes a normal comment and holds a spam comment for review. Now in your own project:
 
 Copy [`rules/checknet/spam.proto`](rules/checknet/spam.proto) into your Protobuf folder as
 `checknet/spam.proto`. Then add one line to a field:
@@ -42,7 +74,9 @@ rule id `string.not_spam`.
 
 - **Python** needs nothing else.
 - **Go** needs an import path for the rule file. Use Buf managed mode, or write the file
-  yourself with the `goPackage` option below.
+  yourself with `--go-package`.
+- **Java** was tested with messages built from descriptors, not with generated code. There the
+  validator needs the rule as an extension, as in [`Check.java`](test/protovalidate/java/src/main/java/Check.java).
 - **TypeScript** needs the rule file in the validator:
 
 ```ts
@@ -78,29 +112,59 @@ Your users write differently, so watch it on your own data before you block anyo
 | TypeScript | 0.9 ms | 6 ms | 28 ms |
 
 Texts over 5,000 characters fail with the same rule id and their own message. They are
-not scored, so a huge text cannot keep your server busy. For another limit, message or
-name, or for your own model, write the file yourself with
-`protovalidateRule(model, { maxChars, message, package, rule, number, goPackage })`.
+not scored, so a huge text cannot keep your server busy.
 
 The rule uses extension number 51873, from the range that Protovalidate keeps for private
-use. If another rule in your project has it, choose another `number`.
+use. If another rule in your project has it, choose another one with `--number`.
 
 ## Find secrets in ConfigMaps with Kubernetes
 
 A ConfigMap is not encrypted and many people can read it, so passwords do not belong there.
-This policy warns when one looks like it holds a password or key. It needs Kubernetes 1.30 or later.
+This policy warns when one looks like it holds a password or key.
+
+**1. Have a cluster.** You need `kubectl` and Kubernetes 1.30 or later. The policy is for the whole
+cluster, so try it on a practice cluster first. If `kubectl get nodes` lists one that you may use
+for tests, go to step 2.
+
+If you have none, make one with [kind](https://kind.sigs.k8s.io/docs/user/quick-start/#installation). It needs
+Docker to be running. Start Docker in any way that works for you: Docker Desktop, from the terminal, or
+another tool that gives you a working `docker` command. It is ready when `docker info` shows no error.
+
+```sh
+kind create cluster --name checknet
+```
+
+Any other practice cluster, such as minikube, is fine too.
+
+**2. Install the policy**, from the `cel-checknet` folder.
 
 ```sh
 kubectl apply -f rules/kubernetes/secrets.yaml
 ```
 
-After a few seconds, `kubectl` prints a warning like this:
+**3. Try it.** Wait about ten seconds, then:
+
+```sh
+kubectl create configmap test --from-literal=DB_PASSWORD=x7Rk2mQ9vLp4
+```
 
 ```
 Warning: Validation failed for ValidatingAdmissionPolicy 'cel-checknet-secrets' with binding
-'cel-checknet-secrets': Looks like a secret in plain text: app.properties (2 lines), API_TOKEN.
-Use a Secret instead. If this is wrong, add the label cel-checknet/skip.
+'cel-checknet-secrets': Looks like a secret in plain text: DB_PASSWORD. Use a Secret instead.
+If this is wrong, add the label cel-checknet/skip.
+configmap/test created
 ```
+
+**4. Clean up.** `kind delete cluster --name checknet`, or to remove only the policy,
+`kubectl delete -f rules/kubernetes/secrets.yaml`.
+
+| If you see | It means |
+| --- | --- |
+| `localhost:8080 ... connection refused` | `kubectl` has no cluster. Do step 1 |
+| `failed to connect to the docker API` | Docker is not running. Start it and try again |
+| No warning | The policy is not active yet. Wait a little and use another ConfigMap name |
+
+Good to know:
 
 - **It only warns.** The ConfigMap is still saved. To refuse it instead, apply
   [`secrets-deny.yaml`](rules/kubernetes/secrets-deny.yaml). Try the warnings for a while first.
@@ -110,8 +174,6 @@ Use a Secret instead. If this is wrong, add the label cel-checknet/skip.
   could be secrets, gets its own warning. It is not refused for that, even with `secrets-deny.yaml`.
 - **To skip one ConfigMap**, give it the label `cel-checknet/skip: "true"`. Anybody who can write the
   ConfigMap can do that too.
-
-To remove it: `kubectl delete -f rules/kubernetes/secrets.yaml`.
 
 **How does it decide?** Rules pick the lines that could be a secret, and a small network judges
 only those lines.
@@ -129,21 +191,21 @@ caught a little more, but 25% of their alarms were wrong. The difference is smal
 | 500 lines | 1.3 ms | 16 ms |
 | 120 KB | 2.8 ms | 126 ms |
 
-For another name, or your own model, write the file yourself with
-`kubernetesPolicy(loadModel(...), loadRules(...), { name, action })`.
+To see what it says about a file you have, without a cluster:
+`npx cel-checknet test secret - < app.properties`. It prints line numbers and names, never values.
 
-## Try the converter
-
-You need Node.js 22 or later.
+## Write your own files
 
 ```sh
-git clone https://github.com/Trapa-Eureka/cel-checknet.git
-cd cel-checknet
-npm install
-npm run build
+npx cel-checknet kubernetes --deny --name no-secrets -o no-secrets.yaml
+npx cel-checknet protovalidate --max-chars 2000 --message "please write that differently" -o spam.proto
 ```
 
-This turns the English spam model into CEL:
+`--model my-model.json` takes [your own model](#how-it-works).
+
+### From JavaScript
+
+This turns the English spam model into one CEL expression, for any other system that runs CEL:
 
 ```js
 // try.mjs
@@ -166,7 +228,8 @@ node try.mjs
 | `score(model, text)` | The same score, computed in JavaScript |
 | `protovalidateRule(model, options)` | A complete `.proto` rule file |
 | `kubernetesPolicy(model, rules, options)` | A complete Kubernetes policy file |
-| `loadModel(path)`, `parseModel(json)` | A checked model, or an error that says what is wrong |
+| `findSecrets(model, rules, data)` | Where a ConfigMap seems to hold secrets, computed in JavaScript |
+| `loadModel(path)`, `loadRules(path)`, `parseModel(json)` | A checked model, or an error that says what is wrong |
 
 Options of `matchCel` and `scoreCel`:
 
@@ -213,7 +276,8 @@ the length limit and, once by hand, 5,574 real SMS messages:
 | TypeScript 1.3.2 | 5,688 of 5,688 |
 | Python 2.2.0 | 5,688 of 5,688 |
 | Go 1.4.1 | 5,688 of 5,688 |
-| Java, C++ | Not tried |
+| Java 1.4.0 | 114 of 114, without the SMS messages |
+| C++ and others | Not tried. [Check it yourself](conformance/README.md) with our texts and answers |
 
 The finished Kubernetes policy was compared with Python too, as whole ConfigMaps:
 
@@ -242,20 +306,21 @@ This shows that the conversion is exact. It says nothing about how good a model 
 - [x] 4. Data for the secret model ([how it was made](training/LABELING.md))
 - [x] 5. Secret model: rules first, then a network. Compared with Gitleaks and with plain rules ([results](training/RESULTS.md))
 - [x] 6. Kubernetes policy
-- [ ] 7. Command line tool, guides and demo
+- [x] 7. Command line tool, guides and demo
 - [ ] 8. First release
 
 ## Development
 
 ```sh
 npm test                    # fast, in JavaScript
-npm run test:protovalidate  # the spam rule in TypeScript, Python and Go
+npm run test:protovalidate  # the spam rule in TypeScript, Python, Go and Java
 npm run test:kubernetes     # inside real Kubernetes API servers
 npm run check               # everything
 npm run build:rules         # write rules/ again after a change
 ```
 
-`npm run test:protovalidate` skips Python (3.11 or later) or Go if you do not have it, and says so.
+`npm run test:protovalidate` skips Python (3.11 or later), Go or Java (with Maven) if you do not
+have it, and says so.
 
 `npm run test:kubernetes` downloads free API server builds into `.cache/`. It needs
 `curl` and `tar`, but no Docker and no cluster. There is no hosted CI.

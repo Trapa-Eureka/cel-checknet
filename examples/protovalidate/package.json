@@ -1,0 +1,17 @@
+{
+  "name": "protovalidate-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "mkdir -p proto/checknet proto/buf/validate && cp ../../rules/checknet/spam.proto proto/checknet/ && curl -fsSL -o proto/buf/validate/validate.proto https://raw.githubusercontent.com/bufbuild/protovalidate/v1.3.0/proto/protovalidate/buf/validate/validate.proto && buf generate proto",
+    "start": "npm run --silent generate && node main.js"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@bufbuild/protovalidate": "^1.3.2"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0"
+  }
+}
