@@ -1,0 +1,6 @@
+node_modules/
+__pycache__/
+.DS_Store
+spike/protovalidate/gen/
+spike/protovalidate/genpy/
+spike/protovalidate/proto/

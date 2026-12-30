@@ -1,0 +1,9 @@
+version: v2
+plugins:
+  - local: ./node_modules/.bin/protoc-gen-es
+    out: gen
+    opt: [target=js, import_extension=js]
+  - local: protoc-gen-py
+    out: genpy
+inputs:
+  - directory: proto
