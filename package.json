@@ -1,0 +1,36 @@
+{
+  "name": "cel-checknet",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Small neural networks as plain CEL rules. For Kubernetes policies and Protovalidate.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Jinho Son",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Trapa-Eureka/cel-checknet.git"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:kubernetes": "npm run build && node scripts/test-kubernetes.mjs",
+    "check": "npm run typecheck && npm test && npm run test:kubernetes"
+  },
+  "devDependencies": {
+    "@bufbuild/cel": "^0.6.2",
+    "@bufbuild/protobuf": "^2.17.0",
+    "@types/node": "^22.20.8",
+    "pg-checknet": "^0.2.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
