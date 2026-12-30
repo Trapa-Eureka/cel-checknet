@@ -183,7 +183,7 @@ This shows that the conversion is exact. It says nothing about how good a model 
 - [x] 1. Check that the idea works in both systems
 - [x] 2. Converter
 - [x] 3. Protovalidate spam rule
-- [ ] 4. Data for the secret model
+- [x] 4. Data for the secret model ([how it was made](training/LABELING.md))
 - [ ] 5. Compare the secret model with Gitleaks. If it is not better, it will not ship
 - [ ] 6. Kubernetes policy
 - [ ] 7. Command line tool, guides and demo
