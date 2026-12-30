@@ -38,6 +38,13 @@ fewer** (range 7.2 fewer to 0.5 more). **Passed.**
 
 These checks came after the test and changed nothing in the model.
 
+### Inside Kubernetes
+
+The finished policy gives the same answers. We sent all 8,897 different ConfigMaps we had collected to
+Kubernetes 1.38, and every one that it could check got the same answer as in Python. 52 (0.6%) were too big, 3 of
+them with a secret. They got the warning that nothing was checked. It gave a warning for about 1 in 10
+ConfigMaps, but this data has far more secrets than normal clusters.
+
 ---
 
 # The first comparison

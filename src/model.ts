@@ -51,6 +51,11 @@ export function patternOf(f: Exclude<Feature, { type: "substring" | "length" }>)
   }
 }
 
+/** Every regular expression that the features of a model run. */
+export function featurePatterns(model: Model): string[] {
+  return model.features.flatMap((f) => (f.type === "substring" || f.type === "length" ? [] : [f.type === "ratio" ? f.pattern : patternOf(f)]));
+}
+
 /** Why a pattern could behave differently in Python, JavaScript and RE2, or null if it is safe. */
 export function patternProblem(pattern: string): string | null {
   let inClass = false;

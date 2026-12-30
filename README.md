@@ -7,13 +7,13 @@ cel-checknet turns a tiny trained model into one expression in
 [Protovalidate](https://protovalidate.com) already run. The system you have does
 the scoring. There is no AI server, no webhook and no API call.
 
-> **Work in progress.** The Protovalidate spam rule is ready to try. The Kubernetes
-> policy, the command line tool and the npm package do not exist yet. See [Status](#status).
+> **Work in progress.** The Protovalidate spam rule and the Kubernetes policy are ready to
+> try. The command line tool and the npm package do not exist yet. See [Status](#status).
 
 | Where | What it checks | State |
 | --- | --- | --- |
 | Protovalidate | Spam in text that reaches your API | Ready to try |
-| Kubernetes admission policy | Secrets pasted into a ConfigMap in plain text | The model is trained and tested ([results](training/RESULTS.md)). The policy is next |
+| Kubernetes admission policy | Secrets pasted into a ConfigMap in plain text | Ready to try |
 
 It is the sister project of [pg-checknet](https://github.com/Trapa-Eureka/pg-checknet),
 which puts the same kind of network inside a database `CHECK` constraint. Both read
@@ -85,6 +85,53 @@ name, or for your own model, write the file yourself with
 The rule uses extension number 51873, from the range that Protovalidate keeps for private
 use. If another rule in your project has it, choose another `number`.
 
+## Find secrets in ConfigMaps with Kubernetes
+
+A ConfigMap is not encrypted and many people can read it, so passwords do not belong there.
+This policy warns when one looks like it holds a password or key. It needs Kubernetes 1.30 or later.
+
+```sh
+kubectl apply -f rules/kubernetes/secrets.yaml
+```
+
+After a few seconds, `kubectl` prints a warning like this:
+
+```
+Warning: Validation failed for ValidatingAdmissionPolicy 'cel-checknet-secrets' with binding
+'cel-checknet-secrets': Looks like a secret in plain text: app.properties (2 lines), API_TOKEN.
+Use a Secret instead. If this is wrong, add the label cel-checknet/skip.
+```
+
+- **It only warns.** The ConfigMap is still saved. To refuse it instead, apply
+  [`secrets-deny.yaml`](rules/kubernetes/secrets-deny.yaml). Try the warnings for a while first.
+- **It names keys and never shows a value**, because warnings can end up in logs.
+- **It leaves old ConfigMaps alone** until somebody changes their data.
+- **It says so when it cannot check.** A ConfigMap over about 130 KB, or with very many lines that
+  could be secrets, gets its own warning. It is not refused for that, even with `secrets-deny.yaml`.
+- **To skip one ConfigMap**, give it the label `cel-checknet/skip: "true"`. Anybody who can write the
+  ConfigMap can do that too.
+
+To remove it: `kubectl delete -f rules/kubernetes/secrets.yaml`.
+
+**How does it decide?** Rules pick the lines that could be a secret, and a small network judges
+only those lines.
+
+**How good is it?** On 698 lines from public repositories that it had never seen, it caught 90 of 91 strong
+secrets and 129 of 142 weak passwords such as `admin`. 16% of its alarms were wrong. Good rules alone
+caught a little more, but 25% of their alarms were wrong. The difference is smaller than it looks, so please read
+[the results](training/RESULTS.md).
+
+**How long does it take?** One run on a cloud machine, per request.
+
+| ConfigMap | Without | With |
+| --- | --- | --- |
+| 15 lines | 1.1 ms | 2.2 ms |
+| 500 lines | 1.3 ms | 16 ms |
+| 120 KB | 2.8 ms | 126 ms |
+
+For another name, or your own model, write the file yourself with
+`kubernetesPolicy(loadModel(...), loadRules(...), { name, action })`.
+
 ## Try the converter
 
 You need Node.js 22 or later.
@@ -118,6 +165,7 @@ node try.mjs
 | `scoreCel(model, options)` | A CEL expression for the raw score |
 | `score(model, text)` | The same score, computed in JavaScript |
 | `protovalidateRule(model, options)` | A complete `.proto` rule file |
+| `kubernetesPolicy(model, rules, options)` | A complete Kubernetes policy file |
 | `loadModel(path)`, `parseModel(json)` | A checked model, or an error that says what is wrong |
 
 Options of `matchCel` and `scoreCel`:
@@ -167,15 +215,23 @@ the length limit and, once by hand, 5,574 real SMS messages:
 | Go 1.4.1 | 5,688 of 5,688 |
 | Java, C++ | Not tried |
 
+The finished Kubernetes policy was compared with Python too, as whole ConfigMaps:
+
+| ConfigMaps | Kubernetes | Same answer |
+| --- | --- | --- |
+| 327 made up to be difficult | 1.36.2, 1.37.0 and 1.38.0. Once by hand, 1.30.0 and 1.33.0 | 327 of 327 in each version |
+| 8,897 real ones, once by hand | 1.38.0 | 8,841 of 8,841 that it could check. 52 were too big and got the warning, and 4 are not valid ConfigMaps |
+
 This shows that the conversion is exact. It says nothing about how good a model is.
 
 ## Limits
 
 - **Kubernetes allows 100,000 characters in one expression.** The converter stops with an
   error above that.
-- **Kubernetes also limits the work per expression.** In early tests a network with 241
-  numbers could check about 400 to 600 values in one ConfigMap, and one with 961 about
-  170 to 200. Details, in Korean: [spike/README.md](spike/README.md).
+- **Kubernetes also limits the work per policy, and going over can be silent.** The policy
+  estimates its own work before every step and warns instead. The tests check both sides of each limit.
+- **The Kubernetes policy reads the first 500 characters of a line** and names of up to 80
+  characters. It does not read `binaryData`.
 - **It is a first filter, not security.** Anyone who can read the rule can read the weights.
 
 ## Status
@@ -185,7 +241,7 @@ This shows that the conversion is exact. It says nothing about how good a model 
 - [x] 3. Protovalidate spam rule
 - [x] 4. Data for the secret model ([how it was made](training/LABELING.md))
 - [x] 5. Secret model: rules first, then a network. Compared with Gitleaks and with plain rules ([results](training/RESULTS.md))
-- [ ] 6. Kubernetes policy
+- [x] 6. Kubernetes policy
 - [ ] 7. Command line tool, guides and demo
 - [ ] 8. First release
 
@@ -204,10 +260,10 @@ npm run build:rules         # write rules/ again after a change
 `npm run test:kubernetes` downloads free API server builds into `.cache/`. It needs
 `curl` and `tar`, but no Docker and no cluster. There is no hosted CI.
 
-After you change `training/model.py`, write the expected scores again with
-`python3 training/make_fixtures.py`. It needs only Python.
+After you change `training/model.py` or `training/policy.py`, write the expected answers again with
+`python3 training/make_fixtures.py` and `python3 training/make_policy_fixtures.py`. They need only Python.
 
 ## License
 
-Code: [MIT](LICENSE). The spam model learned from the
+Code: [MIT](LICENSE). The secret model learned from public ConfigMaps ([details](training/LABELING.md)). The spam model learned from the
 [SMS Spam Collection](https://doi.org/10.24432/C5CC84) by Tiago Almeida and J. M. Hidalgo, CC BY 4.0.
