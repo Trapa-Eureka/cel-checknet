@@ -18,7 +18,7 @@ A test ends with 0 if nothing was found, 1 if something was, and 2 after an erro
 
 Options:
   -o, --output <file>   write to a file
-  --model <file>        your own model.json
+  --model <name|file>   spam-en, secret, or your own model.json
   -h, --help
   -v, --version
 
@@ -48,11 +48,10 @@ const ALLOWED: Record<string, string[]> = {
   "test secret": ["model", "rules"],
   "test spam": ["model"],
 };
-const own = (path: string) => new URL(`../${path}`, import.meta.url);
 
 function run(argv: string[]): { text: string; code?: number } {
   const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options });
-  if (o.version) return { text: `${JSON.parse(readFileSync(own("package.json"), "utf8")).version}\n` };
+  if (o.version) return { text: `${JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version}\n` };
   if (o.help || positionals.length === 0) return { text: HELP };
   const command = positionals[0] === "test" ? positionals.slice(0, 2).join(" ") : positionals[0]!;
   const rest = positionals.slice(command.split(" ").length);
@@ -60,8 +59,8 @@ function run(argv: string[]): { text: string; code?: number } {
   if (!Object.hasOwn(ALLOWED, command)) throw new Error(`Unknown command: ${command}`);
   for (const name of Object.keys(o)) if (!ALLOWED[command]!.includes(name)) throw new Error(`${command} has no option --${name}`);
 
-  const model = (name: string) => loadModel(o.model ?? own(`models/${name}.json`));
-  const rules = () => loadRules(o.rules ?? own("models/secret-rules.json"));
+  const model = (name: string) => loadModel(o.model ?? name);
+  const rules = () => loadRules(o.rules);
   const whole = (name: "number" | "max-chars") => (o[name] === undefined ? undefined : /^\d+$/.test(o[name]) ? Number(o[name]) : NaN);
 
   if (command.startsWith("test")) {

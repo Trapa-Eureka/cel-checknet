@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import { KUBERNETES_MAX_EXPRESSION, matchCel } from "./cel.js";
-import { featurePatterns, type Model } from "./model.js";
+import { featurePatterns, readJson, type Model } from "./model.js";
 
 /** The patterns that decide which lines the network has to judge. All in RE2 syntax. */
 export interface Rules {
@@ -38,8 +37,9 @@ const bind = (name: string, value: string, body: string) => `[${value}].map(${na
 const tick = (pattern: string) => Math.ceil(pattern.length / 4);
 const ticks = (patterns: string[]) => patterns.reduce((sum, p) => sum + tick(p), 0);
 
-export function loadRules(path: string | URL): Rules {
-  return parseRules(JSON.parse(readFileSync(path, "utf8")));
+/** Load the rules that belong to the "secret" model, or your own file. */
+export function loadRules(source: string | URL = "secret-rules"): Rules {
+  return parseRules(readJson(source));
 }
 
 /** Check untrusted input and return it as Rules. */

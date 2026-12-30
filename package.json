@@ -1,7 +1,6 @@
 {
   "name": "cel-checknet",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Small neural networks as plain CEL rules. For Kubernetes policies and Protovalidate.",
   "type": "module",
   "license": "MIT",
@@ -15,7 +14,8 @@
   "files": [
     "dist",
     "models",
-    "rules"
+    "rules",
+    "conformance"
   ],
   "engines": {
     "node": ">=22"
@@ -27,7 +27,8 @@
     "test": "vitest run",
     "test:protovalidate": "npm run build && node scripts/test-protovalidate.mjs",
     "test:kubernetes": "npm run build && node scripts/test-kubernetes.mjs",
-    "check": "npm run typecheck && npm test && npm run test:protovalidate && npm run test:kubernetes"
+    "check": "npm run typecheck && npm test && npm run test:protovalidate && npm run test:kubernetes",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "devDependencies": {
     "@bufbuild/buf": "^1.76.0",
@@ -43,5 +44,20 @@
   },
   "bin": {
     "cel-checknet": "dist/cli.js"
-  }
+  },
+  "homepage": "https://github.com/Trapa-Eureka/cel-checknet#readme",
+  "bugs": {
+    "url": "https://github.com/Trapa-Eureka/cel-checknet/issues"
+  },
+  "keywords": [
+    "cel",
+    "kubernetes",
+    "protovalidate",
+    "neural-network",
+    "secret-detection",
+    "spam",
+    "validating-admission-policy",
+    "configmap",
+    "protobuf"
+  ]
 }

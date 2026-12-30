@@ -154,8 +154,15 @@ export function parseModel(input: unknown): Model {
   return m;
 }
 
-export function loadModel(path: string | URL): Model {
-  return parseModel(JSON.parse(readFileSync(path, "utf8")));
+/** A bare name such as "secret" is a file that comes with this package. Anything else is a path. */
+export function readJson(source: string | URL): unknown {
+  const bundled = typeof source === "string" && /^[a-z][a-z-]*$/.test(source);
+  return JSON.parse(readFileSync(bundled ? new URL(`../models/${source}.json`, import.meta.url) : source, "utf8"));
+}
+
+/** Load "spam-en" or "secret", or your own model file. */
+export function loadModel(source: string | URL): Model {
+  return parseModel(readJson(source));
 }
 
 /** Score a text in JavaScript. At or above model.threshold means a match. */

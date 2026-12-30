@@ -9,52 +9,47 @@ the scoring. There is no AI server, no webhook and no API call.
 
 ![Kubernetes warns about two secrets in a ConfigMap](docs/demo.gif)
 
-> **Not released yet.** Everything here works from this folder. The npm package does not
-> exist yet. See [Status](#status).
-
-| Where | What it checks | State |
-| --- | --- | --- |
-| Protovalidate | Spam in text that reaches your API | Ready to try |
-| Kubernetes admission policy | Secrets pasted into a ConfigMap in plain text | Ready to try |
+| Where | What it checks |
+| --- | --- |
+| [Protovalidate](#block-spam-with-protovalidate) | Spam in text that reaches your API |
+| [Kubernetes admission policy](#find-secrets-in-configmaps-with-kubernetes) | Secrets pasted into a ConfigMap in plain text |
 
 It is the sister project of [pg-checknet](https://github.com/Trapa-Eureka/pg-checknet),
 which puts the same kind of network inside a database `CHECK` constraint. Both read
 the same model files.
 
-## Get it
+## Try it now
 
-You need Git and Node.js 22 or later.
-
-```sh
-git clone https://github.com/Trapa-Eureka/cel-checknet.git
-cd cel-checknet
-npm install
-npm run build
-```
-
-Try both models right away. This needs no server and no cluster:
+This needs Node.js 22 or later, and no server or cluster:
 
 ```sh
 npx cel-checknet test secret "DB_PASSWORD=admin"
 npx cel-checknet test spam "FREE prize! Call 0900123456 now"
 ```
 
-`npx cel-checknet` works inside this folder. `--help` shows all commands.
+`npx cel-checknet --help` shows all commands. They print text and never connect to anything.
 
 ## Block spam with Protovalidate
 
-To see it work first, run the small TypeScript example. It needs `curl`:
+To see it work first, run the small TypeScript example. It needs Git and `curl`:
 
 ```sh
-cd examples/protovalidate
+git clone https://github.com/Trapa-Eureka/cel-checknet.git
+cd cel-checknet/examples/protovalidate
 npm install
 npm start
 ```
 
 It publishes a normal comment and holds a spam comment for review. Now in your own project:
 
-Copy [`rules/checknet/spam.proto`](rules/checknet/spam.proto) into your Protobuf folder as
-`checknet/spam.proto`. Then add one line to a field:
+Put the rule into your Protobuf folder as `checknet/spam.proto`. If that folder is `proto`:
+
+```sh
+mkdir -p proto/checknet
+npx cel-checknet protovalidate -o proto/checknet/spam.proto
+```
+
+Then add one line to a field:
 
 ```proto
 syntax = "proto3";
@@ -136,11 +131,14 @@ kind create cluster --name checknet
 
 Any other practice cluster, such as minikube, is fine too.
 
-**2. Install the policy**, from the `cel-checknet` folder.
+**2. Install the policy.**
 
 ```sh
-kubectl apply -f rules/kubernetes/secrets.yaml
+npx cel-checknet kubernetes -o secrets.yaml
+kubectl apply -f secrets.yaml
 ```
+
+You can read the file before you apply it. It is also [here](rules/kubernetes/secrets.yaml).
 
 **3. Try it.** Wait about ten seconds, then:
 
@@ -156,7 +154,7 @@ configmap/test created
 ```
 
 **4. Clean up.** `kind delete cluster --name checknet`, or to remove only the policy,
-`kubectl delete -f rules/kubernetes/secrets.yaml`.
+`kubectl delete -f secrets.yaml`.
 
 | If you see | It means |
 | --- | --- |
@@ -166,12 +164,12 @@ configmap/test created
 
 Good to know:
 
-- **It only warns.** The ConfigMap is still saved. To refuse it instead, apply
-  [`secrets-deny.yaml`](rules/kubernetes/secrets-deny.yaml). Try the warnings for a while first.
+- **It only warns.** The ConfigMap is still saved. To refuse it instead, write the
+  file with `--deny` and apply it again. Try the warnings for a while first.
 - **It names keys and never shows a value**, because warnings can end up in logs.
 - **It leaves old ConfigMaps alone** until somebody changes their data.
 - **It says so when it cannot check.** A ConfigMap over about 130 KB, or with very many lines that
-  could be secrets, gets its own warning. It is not refused for that, even with `secrets-deny.yaml`.
+  could be secrets, gets its own warning. It is not refused for that, even with `--deny`.
 - **To skip one ConfigMap**, give it the label `cel-checknet/skip: "true"`. Anybody who can write the
   ConfigMap can do that too.
 
@@ -205,13 +203,14 @@ npx cel-checknet protovalidate --max-chars 2000 --message "please write that dif
 
 ### From JavaScript
 
-This turns the English spam model into one CEL expression, for any other system that runs CEL:
+`npm install cel-checknet`. This turns the English spam model into one CEL expression, for any other
+system that runs CEL:
 
 ```js
 // try.mjs
-import { loadModel, matchCel, score } from "./dist/index.js";
+import { loadModel, matchCel, score } from "cel-checknet";
 
-const model = loadModel("models/spam-en.json");
+const model = loadModel("spam-en");
 
 console.log(matchCel(model, { input: "this" }));             // the CEL rule
 console.log(score(model, "FREE prize! Call 0900123456"));    // the same score in JavaScript
@@ -229,7 +228,7 @@ node try.mjs
 | `protovalidateRule(model, options)` | A complete `.proto` rule file |
 | `kubernetesPolicy(model, rules, options)` | A complete Kubernetes policy file |
 | `findSecrets(model, rules, data)` | Where a ConfigMap seems to hold secrets, computed in JavaScript |
-| `loadModel(path)`, `loadRules(path)`, `parseModel(json)` | A checked model, or an error that says what is wrong |
+| `loadModel(source)`, `loadRules(source)`, `parseModel(json)` | A checked model, or an error that says what is wrong |
 
 Options of `matchCel` and `scoreCel`:
 
@@ -298,20 +297,22 @@ This shows that the conversion is exact. It says nothing about how good a model 
   characters. It does not read `binaryData`.
 - **It is a first filter, not security.** Anyone who can read the rule can read the weights.
 
-## Status
+## Not there yet
 
-- [x] 1. Check that the idea works in both systems
-- [x] 2. Converter
-- [x] 3. Protovalidate spam rule
-- [x] 4. Data for the secret model ([how it was made](training/LABELING.md))
-- [x] 5. Secret model: rules first, then a network. Compared with Gitleaks and with plain rules ([results](training/RESULTS.md))
-- [x] 6. Kubernetes policy
-- [x] 7. Command line tool, guides and demo
-- [ ] 8. First release
+- Other languages than English for spam. pg-checknet has models, but they were not tried here.
+- Conftest and other tools that use OPA. They need a different language, Rego.
+- A check of the labels by a person. An AI model wrote them, see [LABELING.md](training/LABELING.md).
+
+Found a mistake or a wrong alarm? [Open an issue](https://github.com/Trapa-Eureka/cel-checknet/issues), but
+**never paste a real secret into it**. Change the characters first. For a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Development
 
 ```sh
+git clone https://github.com/Trapa-Eureka/cel-checknet.git
+cd cel-checknet
+npm install
+
 npm test                    # fast, in JavaScript
 npm run test:protovalidate  # the spam rule in TypeScript, Python, Go and Java
 npm run test:kubernetes     # inside real Kubernetes API servers
