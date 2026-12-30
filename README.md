@@ -13,7 +13,7 @@ the scoring. There is no AI server, no webhook and no API call.
 | Where | What it checks | State |
 | --- | --- | --- |
 | Protovalidate | Spam in text that reaches your API | Ready to try |
-| Kubernetes admission policy | Secrets pasted into a ConfigMap in plain text | Converter done. The model is not trained yet |
+| Kubernetes admission policy | Secrets pasted into a ConfigMap in plain text | The model is trained and tested ([results](training/RESULTS.md)). The policy is next |
 
 It is the sister project of [pg-checknet](https://github.com/Trapa-Eureka/pg-checknet),
 which puts the same kind of network inside a database `CHECK` constraint. Both read
@@ -184,7 +184,7 @@ This shows that the conversion is exact. It says nothing about how good a model 
 - [x] 2. Converter
 - [x] 3. Protovalidate spam rule
 - [x] 4. Data for the secret model ([how it was made](training/LABELING.md))
-- [ ] 5. Compare the secret model with Gitleaks. If it is not better, it will not ship
+- [x] 5. Secret model: rules first, then a network. Compared with Gitleaks and with plain rules ([results](training/RESULTS.md))
 - [ ] 6. Kubernetes policy
 - [ ] 7. Command line tool, guides and demo
 - [ ] 8. First release
@@ -209,5 +209,5 @@ After you change `training/model.py`, write the expected scores again with
 
 ## License
 
-Code: [MIT](LICENSE). The bundled model learned from the
+Code: [MIT](LICENSE). The spam model learned from the
 [SMS Spam Collection](https://doi.org/10.24432/C5CC84) by Tiago Almeida and J. M. Hidalgo, CC BY 4.0.

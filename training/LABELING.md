@@ -64,6 +64,20 @@ Each sampled value has a weight that says how many values it stands for.
   found through the samples, so recall is a little too high for every tool.
 - **Test has only 74 strong secrets.** One more or less moves the result by more than 1 point.
 
+## The second set, for the final test
+
+391 more repositories were read, only from owners who are not in the first set. They gave 38,790 lines.
+Every line that either set of rules noticed was labelled, 474 in all, at most 10 per owner. So were 100 of
+347 other lines with a hint in the name or format, and 150 of 2,247 lines without one.
+
+| strong | weak | no | unsure |
+| --- | --- | --- | --- |
+| 91 | 142 | 465 | 26 |
+
+The model was frozen before these lines were looked at, and its answers were not shown during labelling.
+The labeller was the same AI model that wrote the rules, so this is not an independent check. No secret
+was found in the 250 lines that neither set of rules noticed, apart from two weak passwords.
+
 ## What it says about the design
 
 - 183 of the 537 secrets in both parts are inside longer values.
