@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package checknet.test;
+
+import "buf/validate/validate.proto";
+import "checknet/spam.proto";
+
+option go_package = "checknet.test/gen/comment";
+
+message Comment {
+  string text = 1 [(buf.validate.field).string.(checknet.not_spam) = true];
+}
+
+// The rule is there but switched off.
+message Unchecked {
+  string text = 1 [(buf.validate.field).string.(checknet.not_spam) = false];
+}

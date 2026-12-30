@@ -13,21 +13,28 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "models",
+    "rules"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:rules": "npm run build && node scripts/build-rules.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:protovalidate": "npm run build && node scripts/test-protovalidate.mjs",
     "test:kubernetes": "npm run build && node scripts/test-kubernetes.mjs",
-    "check": "npm run typecheck && npm test && npm run test:kubernetes"
+    "check": "npm run typecheck && npm test && npm run test:protovalidate && npm run test:kubernetes"
   },
   "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
     "@bufbuild/cel": "^0.6.2",
     "@bufbuild/protobuf": "^2.17.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0",
+    "@bufbuild/protovalidate": "^1.3.2",
     "@types/node": "^22.20.8",
     "pg-checknet": "^0.2.0",
     "typescript": "^7.1.2",
